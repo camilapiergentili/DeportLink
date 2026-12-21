@@ -21,7 +21,10 @@ permissions:
 jobs:
   build-and-test:
     name: Build and test
-    runs-on: ubuntu-latest
+    # Pinned instead of `ubuntu-latest`: that label moved to ubuntu-26.04 and its Docker engine
+    # broke the Testcontainers tests. Pinning makes runs reproducible but does NOT freeze the
+    # Docker version installed on the image, so the effective versions are logged below.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     steps:
@@ -35,7 +38,16 @@ jobs:
           java-version: '21'
           cache: maven # cachea ~/.m2 entre corridas para no re-descargar dependencias
 
-      # ubuntu-latest trae Docker, así que los tests con Testcontainers (concurrencia,
+      # Read-only: leaves the effective toolchain versions in the job log as evidence.
+      - name: Log toolchain versions
+        run: |
+          echo "--- runner image"; echo "${ImageOS:-?} ${ImageVersion:-?}"
+          echo "--- docker"; docker version --format 'client={{.Client.Version}} (api {{.Client.APIVersion}}) server={{.Server.Version}} (api {{.Server.APIVersion}}, min {{.Server.MinAPIVersion}})'
+          echo "--- java"; java -version
+          echo "--- maven"; ./mvnw -B -ntp -v
+          echo "--- testcontainers / docker-java"; ./mvnw -B -ntp dependency:tree -Dincludes=org.testcontainers,com.github.docker-java
+
+      # ubuntu-24.04 trae Docker, así que los tests con Testcontainers (concurrencia,
       # constraints de MySQL real) corren acá aunque no puedan correr en algunas máquinas locales.
       # `verify` = compilar + tests + reporte de JaCoCo (ya configurado en el pom).
       - name: Build and run tests
